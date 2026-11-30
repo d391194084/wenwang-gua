@@ -31,36 +31,42 @@ const text=html=>html.replace(/<[^>]+>/g,'');
 const conclusion=x=>((x.plain?.items||[]).find(i=>/^結論：/.test(i.text))||{}).text||'';
 // 解卦第一段（先回答）：取「解卦」區塊的第一個段落
 function firstParagraph(jie){const sec=jie.split('class="teach-step jie-say"')[1]||'';const m=/<p>([\s\S]*?)<\/p>/.exec(sec);return m?text(m[1]):'';}
+// 解卦正文：補充（卦名象義、爻辭、宜忌、比喻）收起時仍看得到的部分
 function sayText(jie){return text((jie.split('class="teach-step jie-say"')[1]||'').split('<details')[0]);}
-// 結論類敘述：排除只引用卦名象義、宜忌與比喻的段落（它們已明說不是這件事的結果）
-function verdictParagraphs(jie){return ((jie.split('class="teach-step jie-say"')[1]||'').split('<details')[0].match(/<p>[\s\S]*?<\/p>/g)||[]).map(text).filter(p=>!/^(?:至於卦名|如果要我多提醒一句|用生活的畫面)/.test(p));}
+// 整個解卦段（含可展開的補充）：負向檢查掃全段，不因補充收起來而少掃
+function sayAll(jie){return text((jie.split('class="teach-step jie-say"')[1]||'').split('</section>')[0]);}
+function supplementText(jie){const m=/<details class="jie-more"[^>]*>([\s\S]*?)<\/details>/.exec((jie.split('class="teach-step jie-say"')[1]||'').split('</section>')[0]);return m?text(m[1]):'';}
+// 結論類敘述：排除只引用卦名象義、宜忌與比喻的段落（它們已明說不是這件事的結果）；掃整段含補充與時間清單
+function verdictParagraphs(jie){return ((jie.split('class="teach-step jie-say"')[1]||'').split('</section>')[0].match(/<(p|li)>[\s\S]*?<\/\1>/g)||[]).map(text).filter(p=>!/^(?:至於卦名|如果要我多提醒一句|用生活的畫面)/.test(p));}
 
 // 解卦敘述的共同規則：判詞一致、先答再解釋、象義只當提醒、偏凶不說成必然成功、應期卦不另判成敗
 function checkJie(x,f){
- const {r,jie}=x,say=sayText(jie),first=firstParagraph(jie),timing=/^應期卦/.test(r.verdict);
+ const {r,jie}=x,say=sayText(jie),all=sayAll(jie),sup=supplementText(jie),first=firstParagraph(jie),timing=/^應期卦/.test(r.verdict);
  if(!jie.includes('>'+r.verdict+'</div>'))fail('卡片缺少判詞');
  if(!jie.includes('<b>'+r.verdict+'</b>'))fail('解卦文字缺少與詳細分析相同的判詞');
  if(/undefined|NaN/.test(jie))fail('出現 undefined 或 NaN');
- if(/。。|，，|，。|；。|：。|。，/.test(say))fail('標點重複：'+(/。。|，，|，。|；。|：。|。，/.exec(say)||[''])[0]);
+ if(/。。|，，|，。|；。|：。|。，/.test(all))fail('標點重複：'+(/。。|，，|，。|；。|：。|。，/.exec(all)||[''])[0]);
  if(f.q&&!first.includes('你問的是「'+f.q+'」'))fail('第一段沒有先說明所問');
  if(!first.includes(r.verdict))fail('第一段沒有先給判詞');
  if(/上面提到|前面提到/.test(first))fail('第一段是開頭，不能說「'+/上面提到|前面提到/.exec(first)[0]+'」');
  const advice=conclusion(x).replace(/^結論：/,'');
  if(advice&&!first.includes(advice))fail('第一段沒有先答白話結論');
- const nameAt=say.indexOf('這一卦起出來是'),answerEnd=say.indexOf(first)+first.length;
+ // 卦名象義收在主答之後的可展開補充：內容完整保留，只是不打斷主問與時間的推導
+ const nameAt=all.indexOf('這一卦起出來是'),answerEnd=all.indexOf(first)+first.length;
  if(nameAt<0||nameAt<answerEnd)fail('卦名象義不能排在回答之前');
- if(!/只能當提醒，不是(?:這件事的結果|運勢的結論)/.test(say))fail('卦名象義沒有說明只是提醒');
+ if(!sup.includes('這一卦起出來是'))fail('卦名象義應收在可展開的補充');
+ if(!/只能當提醒，不是(?:這件事的結果|運勢的結論)/.test(sup))fail('卦名象義沒有說明只是提醒');
  if(r.tone==='bad'){
   if(/以變成的[^。]{0,15}為最後走向/.test(jie))fail('把變卦象義當最後走向');
   if(/必然|一定會成|保證成功|肯定成功|一定成功|必定成功/.test(verdictParagraphs(jie).join('\n')))fail('偏凶被說成必然成功');
  }
  if(timing){
-  if(/如果要我多提醒一句|用生活的畫面|事終不成|看不到明確的好轉時機|有利的地方|要留意的是|雖然也有有利/.test(say))fail('應期卦出現成敗或宜忌敘述');
-  if(/整體傾向是(?:吉|偏吉|凶|偏凶|平)/.test(say))fail('應期卦另判吉凶');
+  if(/如果要我多提醒一句|用生活的畫面|事終不成|看不到明確的好轉時機|有利的地方|要留意的是|雖然也有有利/.test(all))fail('應期卦出現成敗或宜忌敘述');
+  if(/整體傾向是(?:吉|偏吉|凶|偏凶|平)/.test(all))fail('應期卦另判吉凶');
   const days=((x.plain.items.find(i=>/^可能有變化或結果的日子：/.test(i.text))||{}).text||'').replace(/^可能有變化或結果的日子：/,'').split('。')[0];
   const displayDays=days.replace(/（[^（）]*）/g,'').replace(/(\d{1,2})\/(\d{1,2})/g,'$1月$2日');
   if(displayDays&&!say.includes(displayDays))fail('應期卦解卦缺少與詳細分析相同的日期');
- }else if(!/如果要我多提醒一句/.test(say))fail('缺少提醒段落');
+ }else if(!/如果要我多提醒一句/.test(sup)||all.indexOf('如果要我多提醒一句')<answerEnd)fail('缺少提醒段落（應在主答之後的補充）');
 }
 
 const records=[];
@@ -190,7 +196,7 @@ const voiceCases=[
   const kong=x.plain.items.find(i=>KONG_LINE_RE.test(i.text));
   if(!kong)fail('固定樣本沒有假空白話');
   if(GUARANTEE_RE.test(allPlainText(x)))fail('分析仍保證實現');
-  if(GUARANTEE_RE.test(sayText(x.jie)))fail('解卦仍保證實現');
+  if(GUARANTEE_RE.test(sayAll(x.jie)))fail('解卦仍保證實現');
   if(!/其他爻/.test(kong.text)||!/整體/.test(kong.text)||!/前提|只要|要等|才有機會/.test(kong.text))fail('假空白話沒有交代條件：'+kong.text);
   if(!sayText(x.jie).includes(kong.text.replace(/。$/,'')))fail('解卦沒有採用分析同一句假空說法');
   let seen=0;
@@ -198,7 +204,7 @@ const voiceCases=[
    for(let state=0;state<4096;state+=37){
     const y=cast(rt,qq,sel,state);
     if(GUARANTEE_RE.test(allPlainText(y)))fail('分析保證實現 '+qq+' state='+state);
-    if(GUARANTEE_RE.test(sayText(y.jie)))fail('解卦保證實現 '+qq+' state='+state);
+    if(GUARANTEE_RE.test(sayAll(y.jie)))fail('解卦保證實現 '+qq+' state='+state);
     const k=y.plain.items.find(i=>KONG_LINE_RE.test(i.text));
     if(k){seen++;if(!/其他爻/.test(k.text)||!/整體/.test(k.text))fail('假空沒有條件 '+qq+' state='+state);}
    }

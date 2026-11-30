@@ -1,5 +1,5 @@
 // 文王聖卦離線快取：頁面先抓網路、其他檔案先回快取；更新檔案後請調高版本號
-var CACHE = "wenwang-gua-v56";
+var CACHE = "wenwang-gua-v59";
 var FILES = [
   "./",
   "./index.html",
@@ -8,6 +8,7 @@ var FILES = [
   "./lib/lunar.js",
   "./lib/zhouyi.js",
   "./lib/jiegua.js",
+  "./lib/annual.js",
   "./icons/icon-180.png",
   "./icons/icon-192.png",
   "./icons/icon-512.png",

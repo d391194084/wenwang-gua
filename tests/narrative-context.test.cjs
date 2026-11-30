@@ -24,11 +24,13 @@ function cast(q,sel,state){
 }
 const strip=html=>html.replace(/<[^>]+>/g,'');
 const conclusion=x=>(((x.plain?.items||[]).find(i=>/^結論：/.test(i.text))||{}).text||'').replace(/^結論：/,'');
+// sayText：補充收起時仍看得到的解卦正文（專業意見等必要提醒要在這裡）；sayAll：整個解卦段含可展開補充，負向檢查掃這裡，不因補充收起而少掃
 const sayText=jie=>strip((jie.split('class="teach-step jie-say"')[1]||'').split('<details')[0]);
+const sayAll=jie=>strip((jie.split('class="teach-step jie-say"')[1]||'').split('</section>')[0]);
 const firstParagraph=jie=>{const sec=jie.split('class="teach-step jie-say"')[1]||'';const m=/<p>([\s\S]*?)<\/p>/.exec(sec);return m?strip(m[1]):'';};
 // 分析頁（白話解讀＋各專門斷法）與教學頁「本卦怎麼看」的動態文字；教學頁的通用規則、練習題不在此列
 // 解卦中依這一題推出的敘述；排除只引用卦名象義、爻辭原意、宜忌與比喻的段落（它們已明說只是提醒）
-const sayNarrative=jie=>((jie.split('class="teach-step jie-say"')[1]||'').split('<details')[0].match(/<p>[\s\S]*?<\/p>/g)||[]).map(strip).filter(p=>!/^(?:至於卦名|如果要我多提醒一句|用生活的畫面)|爻辭說/.test(p)).join('\n');
+const sayNarrative=jie=>((jie.split('class="teach-step jie-say"')[1]||'').split('</section>')[0].match(/<(p|li)>[\s\S]*?<\/\1>/g)||[]).map(strip).filter(p=>!/^(?:至於卦名|如果要我多提醒一句|用生活的畫面)|爻辭說/.test(p)).join('\n');
 const analysisText=x=>x.r.sections.map(s=>(s.items||[]).map(i=>i.text).join('\n')).join('\n');
 const teachingLook=x=>x.e.teachingSteps(x.gua).map(s=>[].concat(s.apply||[]).join('\n')).join('\n');
 const states=[];for(let s=0;s<4096;s+=31)states.push(s);states.push(0,4095);
@@ -75,7 +77,7 @@ for(const f of cases){
    if(!line)fail('沒有結論'+at);
    if(PATIENT_RE.test(analysisText(x)))fail('分析推定患病'+at+analysisText(x).match(PATIENT_RE)[0]);
    if(PATIENT_RE.test(teachingLook(x)))fail('教學推定患病'+at+teachingLook(x).match(PATIENT_RE)[0]);
-   if(PATIENT_RE.test(sayText(x.jie)))fail('解卦推定患病'+at+sayText(x.jie).match(PATIENT_RE)[0]);
+   if(PATIENT_RE.test(sayAll(x.jie)))fail('解卦推定患病'+at+sayAll(x.jie).match(PATIENT_RE)[0]);
    if(!/醫師|藥師|醫療專業|專業/.test(line))fail('結論沒有交代由專業評估'+at+line);
    if(DIRECTIVE_RE.test(line))fail('憑卦象指示去打、停用或繼續治療'+at+line);
    if(CARE_MARK_RE.test(line))fail('問接種或醫藥卻套用「要不要就醫」的說明'+at+line);
@@ -105,7 +107,7 @@ for(const f of cases){
    if(!first.includes('你問的是「'+f.q+'」'))fail('解卦第一段沒有先說明所問'+at);
    if(!first.includes(x.r.verdict)||!first.includes(line))fail('解卦第一段沒有先答判詞與結論'+at);
    if(!/專業意見/.test(sayText(x.jie)))fail('解卦缺少專業意見提醒'+at);
-   const all=analysisText(x)+'\n'+teachingLook(x)+'\n'+sayText(x.jie);
+   const all=analysisText(x)+'\n'+teachingLook(x)+'\n'+sayAll(x.jie);
    if(/是否接種或用藥|疫苗接種或用藥的事|疫苗、用藥或治療這件事本身/.test(all))fail('三分頁仍把就醫與否說成接種安排或醫藥本身'+at+all.match(/是否接種或用藥|疫苗接種或用藥的事|疫苗、用藥或治療這件事本身/)[0]);
    if(/undefined|NaN/.test(x.jie+analysisText(x)))fail('出現 undefined 或 NaN'+at);
   }
@@ -122,7 +124,7 @@ for(const f of cases){
    if(LOST_ANSWER_RE.test(line)||/物品|失物/.test(line))fail('結論回答的是物品找不找得回，不是對方肯不肯幫'+at+line);
    if(!/幫忙|答應|願意|協助/.test(line))fail('結論沒有回答對方肯不肯幫忙'+at+line);
    // 前句吃藥、打針只是背景：三分頁都不能把這一題說成用藥或接種安排
-   const medAll=line+'\n'+analysisText(x)+'\n'+teachingLook(x)+'\n'+sayText(x.jie);
+   const medAll=line+'\n'+analysisText(x)+'\n'+teachingLook(x)+'\n'+sayAll(x.jie);
    if(MED_MARK_RE.test(medAll))fail('藥物背景蓋過對方肯不肯幫忙的主問'+at+medAll.match(MED_MARK_RE)[0]);
    if(!firstParagraph(x.jie).includes(line))fail('解卦第一段沒有先答同一句結論'+at);
    if(x.plain.items.some(i=>SOCIAL_RE.test(i.text)))seen++;
@@ -168,7 +170,7 @@ for(const f of cases){
  });
  else if(f.kind==='weather')record(f,()=>{
   for(const state of statesOf(f)){
-   const x=cast(f.q,f.sel,state),line=conclusion(x),say=sayText(x.jie),first=firstParagraph(x.jie),at=' state='+state+' '+x.r.verdict+'：';
+   const x=cast(f.q,f.sel,state),line=conclusion(x),say=sayAll(x.jie),first=firstParagraph(x.jie),at=' state='+state+' '+x.r.verdict+'：';
    if(!/天氣|下雨|放晴|下雪|降雨|氣象/.test(line))fail('結論沒有對題'+at+line);
    if(!/氣象預報/.test(line))fail('結論沒有建議參考氣象預報'+at+line);
    if(!/通用|沒有專門|不是專門/.test(line))fail('結論沒有坦白說明通用吉凶不是晴雨判斷'+at+line);
@@ -201,8 +203,8 @@ for(const f of cases){
    if(!/還沒有?發生|尚未|將來|未來/.test(line))fail('結論沒有交代問的是還沒發生的健康風險'+at+line);
    if(!/醫師|醫療專業|專業/.test(line))fail('結論沒有交代實際身體狀況由醫療專業評估'+at+line);
    if(!/不是診斷|不當診斷|不能(?:當|作)?診斷|不代表/.test(line))fail('結論沒有說明卦象不是診斷'+at+line);
-   if(/一定(?:會|不會)生病|必定|肯定|機率|[0-9]+\s*%/.test(line+sayText(x.jie)))fail('用卦象保證會不會生病或臆造機率'+at);
-   if(/氣象預報|降雨/.test(line+sayText(x.jie)))fail('健康風險題被當成天氣題'+at);
+   if(/一定(?:會|不會)生病|必定|肯定|機率|[0-9]+\s*%/.test(line+sayAll(x.jie)))fail('用卦象保證會不會生病或臆造機率'+at);
+   if(/氣象預報|降雨/.test(line+sayAll(x.jie)))fail('健康風險題被當成天氣題'+at);
    if(DIRECTIVE_RE.test(line))fail('憑卦象指示治療或用藥'+at+line);
    const first=firstParagraph(x.jie);
    if(!first.includes('你問的是「'+f.q+'」'))fail('解卦第一段沒有先說明所問'+at);
@@ -233,7 +235,7 @@ for(const f of cases){
   for(const state of statesOf(f)){
    const x=cast(f.q,f.sel,state),line=conclusion(x),at=' state='+state+'：';
    if(/是否接種或用藥|副作用的實際情況|效果傾向|實際療效|醫師、藥師/.test(line))fail('不是用藥主問卻套用醫藥結論'+at+line);
-   if(/問疫苗接種或用藥的事|問藥物或治療的效果/.test(sayText(x.jie)))fail('解卦把非用藥問題說成醫藥主問'+at);
+   if(/問疫苗接種或用藥的事|問藥物或治療的效果/.test(sayAll(x.jie)))fail('解卦把非用藥問題說成醫藥主問'+at);
   }
   return {states:statesOf(f).length};
  });

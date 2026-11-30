@@ -441,6 +441,8 @@
 
   <a class="btn" href="3-2.html#book">書本卦例輸入<small>照書上卦例輸入六爻、月建與日辰，不用搖錢</small></a>
 
+  <a class="btn" href="3-2.html?annual=1">流年卦（年度運勢）<small>選目標年與期間（立春年度或公曆年度）後起卦，看整年的傾向、分項與流月</small></a>
+
   <nav class="tiles" aria-label="功能">
     <a class="tile" href="3-2.html#history"><span class="seal">錄</span><span>卜卦紀錄</span></a>
     <a class="tile" href="#learn"><span class="seal">學</span><span>白話教學</span></a>
@@ -554,7 +556,8 @@
       a.href = "3-2.html#history";
       var t = document.createElement("div");
       t.className = "r-title";
-      t.textContent = h.title || "";
+      // 流年紀錄加上年度標記；一般紀錄照原樣顯示
+      t.textContent = (h.annual && typeof h.annual === "object" && h.annual.year ? "【流年" + h.annual.year + "】" : "") + (h.title || "");
       var m = document.createElement("div");
       m.className = "r-meta";
       m.textContent = (h.time || "") + "｜" + (h.question || "（未填問事）");
