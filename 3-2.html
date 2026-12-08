@@ -108,6 +108,12 @@
       margin-left: auto;
     }
 
+    /* 手機上七個按鈕維持一行：只縮左右內距與字距，按鈕高度不變 */
+    @media (max-width: 600px) {
+      .top-actions { gap: 4px; }
+      .top-actions button.small { padding-left: 0.32em; padding-right: 0.32em; letter-spacing: 0; }
+    }
+
     /* ---------- 時間資訊 ---------- */
     .meta-bar {
       display: flex;
@@ -562,6 +568,101 @@
       color: var(--muted);
     }
 
+    /* ---------- 萬年曆 ---------- */
+    .cal-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 10px;
+      align-items: end;
+    }
+
+    .cal-controls .book-field { flex: 1 1 8.5em; }
+
+    .cal-error { color: var(--red); font-weight: bold; min-height: 0; }
+
+    .cal-pillars {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      margin: 10px 0 6px;
+    }
+
+    .cal-pillar {
+      border: 1.5px solid var(--line);
+      border-radius: 6px;
+      background: #fcf9f2;
+      text-align: center;
+      padding: 4px 2px;
+      min-width: 0;
+    }
+
+    .cal-pillar small { display: block; color: var(--muted); font-size: 0.75em; font-weight: bold; }
+    .cal-pillar strong { display: block; color: var(--red); font-size: 1.35em; letter-spacing: 0.05em; }
+
+    .cal-facts { list-style: none; margin: 4px 0; }
+    .cal-facts li { padding: 1px 0; overflow-wrap: anywhere; }
+    .cal-facts b { color: var(--gold); }
+
+    .cal-section-title {
+      font-size: 1em;
+      color: var(--red);
+      margin: 12px 0 4px;
+      border-bottom: 1px dashed var(--line);
+    }
+
+    .cal-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .cal-nav .cal-month-title { font-weight: bold; }
+
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 3px;
+      margin-top: 6px;
+    }
+
+    .cal-wd { text-align: center; font-size: 0.8em; color: var(--muted); font-weight: bold; }
+
+    button.cal-day {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 0;
+      padding: 2px 0;
+      background: #fcf9f2;
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      font-size: 0.74em;
+      font-weight: normal;
+      line-height: 1.25;
+      letter-spacing: 0;
+      white-space: normal;
+      overflow: hidden;
+    }
+
+    /* 窄螢幕放不下「十一月」「閏六月」等三個字時換行，不截字 */
+    button.cal-day span { max-width: 100%; overflow-wrap: anywhere; text-align: center; }
+
+    button.cal-day:hover { background: #efe5cf; }
+    button.cal-day .cal-n { font-size: 1.2em; font-weight: bold; }
+    button.cal-day .cal-gz { color: var(--blue); }
+    button.cal-day .cal-sub { color: var(--muted); font-size: 0.9em; }
+    button.cal-day .cal-sub.cal-term { color: var(--red); font-weight: bold; }
+    button.cal-day.is-today { border: 2px solid var(--gold); }
+    button.cal-day.is-sel { background: var(--red); border-color: #4a120b; }
+    button.cal-day.is-sel span { color: #fff9f0; }
+
+    .cal-hours { width: 100%; border-collapse: collapse; font-size: 0.9em; }
+    .cal-hours th, .cal-hours td { border: 1px solid var(--line); padding: 2px 6px; text-align: center; }
+    .cal-hours th { background: var(--panel); }
+    .cal-hours tr.is-sel td { background: #f3dcc8; font-weight: bold; }
+
     /* ---------- 書本卦例輸入 ---------- */
     .book-form {
       display: grid;
@@ -999,6 +1100,7 @@
         <button class="secondary small" onclick="location.href='./'">首頁</button>
         <button class="secondary small" id="btnAnnualMode" onclick="toggleAnnualFromUi()" title="改用流年模式（看一段年度的運勢）">流年</button>
         <button class="secondary small" onclick="openBookCase()">書本卦例</button>
+        <button class="secondary small" onclick="openDialog('dlgCalendar')" title="查任一日期時間的年月日時干支、農曆與節氣">萬年曆</button>
         <button class="secondary small" onclick="openDialog('dlgSettings')">設定</button>
         <button class="secondary small" onclick="openDialog('dlgHistory')">紀錄</button>
         <button class="secondary small" onclick="openDialog('dlgRules')">法則</button>
@@ -1191,6 +1293,29 @@
   </div>
 </dialog>
 
+<dialog id="dlgCalendar" aria-labelledby="calHeadTitle">
+  <div class="dlg-head"><span id="calHeadTitle">萬年曆</span> <button class="secondary small" onclick="closeDialog('dlgCalendar')">關閉</button></div>
+  <div class="dlg-body">
+    <div class="cal-controls">
+      <div class="book-field"><label for="calDate">國曆日期</label><input type="date" id="calDate" min="1900-01-01" max="2100-12-31" onchange="calendarFromInputs()"></div>
+      <div class="book-field"><label for="calTime">時間</label><input type="time" id="calTime" onchange="calendarFromInputs()"></div>
+      <button class="secondary small" onclick="calendarNow()">現在</button>
+    </div>
+    <div class="cal-error" id="calError" role="alert"></div>
+    <div id="calResult" aria-live="polite"></div>
+    <h3 class="cal-section-title" id="calHoursTitle">當日十二時辰</h3>
+    <div id="calHours"></div>
+    <h3 class="cal-section-title">月曆（每天的日柱）</h3>
+    <div class="cal-nav">
+      <button class="secondary small" onclick="calendarShiftMonth(-1)" aria-label="上個月">‹ 上月</button>
+      <span class="cal-month-title" id="calMonthTitle" aria-live="polite"></span>
+      <button class="secondary small" onclick="calendarShiftMonth(1)" aria-label="下個月">下月 ›</button>
+    </div>
+    <div class="cal-grid" id="calGrid"></div>
+    <div class="setting-note">年柱以立春為界、月柱以「節」交節時刻為界；農曆年以正月初一為界，所以立春與春節之間兩者會不同。日柱依「設定」的子時換日；月曆格內是當天中午的日柱，晚子時的日柱以上方查詢結果為準。交節時刻依 lunar.js 天文計算，顯示到分鐘（UTC+8）。可查 1900–2100 年。</div>
+  </div>
+</dialog>
+
 <dialog id="dlgHistory">
   <div class="dlg-head">卜卦紀錄（本機最近 30 筆） <button class="secondary small" onclick="closeDialog('dlgHistory')">關閉</button></div>
   <div class="dlg-body history-body" id="historyList"></div>
@@ -1369,6 +1494,7 @@
 
   function openDialog(id) {
     if (id === "dlgBook") { openBookCase(); return; }
+    if (id === "dlgCalendar") { openCalendar(); return; }
     if (id === "dlgHistory") renderHistory(); // 其他分頁可能已新增或刪除紀錄，開啟前重新讀取
     showDialog(id);
   }
@@ -1442,10 +1568,228 @@
       dayZhi: dayGZ.charAt(1),
       monthZhi: monthGZ.charAt(1),
       xunKong: ziAt23 ? lunar.getDayXunKongExact() : lunar.getDayXunKongExact2(),
-      jieName: jie.getName(),
+      jieName: termName(jie.getName()),
       jieText: padZero(jieSolar.getMonth()) + "/" + padZero(jieSolar.getDay()) + " " +
         padZero(jieSolar.getHour()) + ":" + padZero(jieSolar.getMinute())
     };
+  }
+
+  /* ---------- 萬年曆（查任一日期時間的干支、農曆與節氣） ---------- */
+
+  // lunar.js 的節氣名稱與月份字是簡體，畫面一律顯示繁體
+  var TERM_TRAD = { "惊蛰": "驚蟄", "小满": "小滿", "芒种": "芒種", "处暑": "處暑" };
+  var LUNAR_MONTH_NAMES = ["正", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二"];
+  var ZODIAC = { "子": "鼠", "丑": "牛", "寅": "虎", "卯": "兔", "辰": "龍", "巳": "蛇", "午": "馬", "未": "羊", "申": "猴", "酉": "雞", "戌": "狗", "亥": "豬" };
+  var WEEK_NAMES = ["日", "一", "二", "三", "四", "五", "六"];
+  var CAL_MIN_YEAR = 1900, CAL_MAX_YEAR = 2100;
+  // 十二時辰：早子、丑……亥、晚子；取每段中間的時刻算干支，不受分鐘邊界影響
+  var CAL_HOURS = [
+    { name: "早子", range: "00:00–00:59", h: 0, m: 30 },
+    { name: "丑", range: "01:00–02:59", h: 2, m: 0 },
+    { name: "寅", range: "03:00–04:59", h: 4, m: 0 },
+    { name: "卯", range: "05:00–06:59", h: 6, m: 0 },
+    { name: "辰", range: "07:00–08:59", h: 8, m: 0 },
+    { name: "巳", range: "09:00–10:59", h: 10, m: 0 },
+    { name: "午", range: "11:00–12:59", h: 12, m: 0 },
+    { name: "未", range: "13:00–14:59", h: 14, m: 0 },
+    { name: "申", range: "15:00–16:59", h: 16, m: 0 },
+    { name: "酉", range: "17:00–18:59", h: 18, m: 0 },
+    { name: "戌", range: "19:00–20:59", h: 20, m: 0 },
+    { name: "亥", range: "21:00–22:59", h: 22, m: 0 },
+    { name: "晚子", range: "23:00–23:59", h: 23, m: 30 }
+  ];
+
+  function termName(name) {
+    return TERM_TRAD[name] || name;
+  }
+
+  function lunarDateText(lunar) {
+    var month = lunar.getMonth();
+    return (month < 0 ? "閏" : "") + LUNAR_MONTH_NAMES[Math.abs(month) - 1] + "月" + lunar.getDayInChinese();
+  }
+
+  function solarTermText(solar) {
+    return padZero(solar.getMonth()) + "/" + padZero(solar.getDay()) + " " +
+      padZero(solar.getHour()) + ":" + padZero(solar.getMinute());
+  }
+
+  // 解析日期（YYYY-MM-DD）與時間（HH:MM，可省略為 00:00）；超出範圍或不存在的日期回傳 error
+  function parseCalendarInput(dateText, timeText) {
+    var d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateText || "").trim());
+    if (!d) return { error: "請選擇國曆日期。" };
+    var t = /^(\d{1,2}):(\d{2})/.exec(String(timeText || "").trim() || "00:00");
+    if (!t) return { error: "時間格式不正確，請用 24 小時制，例如 13:30。" };
+    var y = +d[1], mo = +d[2], day = +d[3], h = +t[1], mi = +t[2];
+    if (y < CAL_MIN_YEAR || y > CAL_MAX_YEAR) return { error: "可查詢 " + CAL_MIN_YEAR + "–" + CAL_MAX_YEAR + " 年。" };
+    if (h > 23 || mi > 59) return { error: "時間格式不正確，請用 24 小時制，例如 13:30。" };
+    var date = new Date(y, mo - 1, day, h, mi, 0, 0);
+    if (date.getFullYear() !== y || date.getMonth() !== mo - 1 || date.getDate() !== day) return { error: "這個日期不存在，請重新選擇。" };
+    return { date: date };
+  }
+
+  // 單一時刻的完整萬年曆資料；四柱與起卦畫面同一套算法（computeTimeInfo），子時換日跟著設定
+  function calendarInfo(date) {
+    var info = computeTimeInfo(date);
+    var lunar = Solar.fromDate(date).getLunar();
+    var next = lunar.getNextJieQi();
+    var ziAt23 = getRadio("ziMode") === "23";
+    var lunarYear = lunar.getYearInGanZhi();
+    return {
+      date: date,
+      solarText: info.solarText,
+      weekText: "週" + WEEK_NAMES[date.getDay()],
+      pillars: { year: info.yearGZ, month: info.monthGZ, day: info.dayGZ, time: info.timeGZ },
+      lunarText: lunarYear + "年" + lunarDateText(lunar),
+      zodiac: ZODIAC[lunarYear.charAt(1)],
+      jieName: info.jieName,
+      jieText: info.jieText,
+      termToday: termName(lunar.getJieQi() || ""),
+      nextName: termName(next.getName()),
+      nextText: solarTermText(next.getSolar()),
+      xunKong: info.xunKong,
+      ziMode: ziAt23 ? "23" : "00",
+      lateZiNextDay: ziAt23 && date.getHours() === 23
+    };
+  }
+
+  // 一個國曆月的月曆格：lead 是一號前面空幾格（週日起排），每格附當天中午的日柱與農曆日或節氣
+  function calendarMonth(year, month) {
+    var first = new Date(year, month - 1, 1);
+    var days = new Date(year, month, 0).getDate();
+    var cells = [];
+    for (var d = 1; d <= days; d++) {
+      var lunar = Solar.fromYmdHms(year, month, d, 12, 0, 0).getLunar();
+      var term = termName(lunar.getJieQi() || "");
+      var lunarDay = lunar.getDay() === 1 ? lunarDateText(lunar).replace(/初一$/, "") : lunar.getDayInChinese();
+      cells.push({ day: d, ymd: year + "-" + padZero(month) + "-" + padZero(d), dayGZ: lunar.getDayInGanZhi(),
+        sub: term || lunarDay, isTerm: !!term, lunarText: lunarDateText(lunar) });
+    }
+    return { year: year, month: month, lead: first.getDay(), cells: cells };
+  }
+
+  // 指定國曆日的十三段時辰（早子到晚子），各附當時的日柱與時柱
+  function calendarHours(year, month, day) {
+    return CAL_HOURS.map(function(slot) {
+      var info = computeTimeInfo(new Date(year, month - 1, day, slot.h, slot.m, 0, 0));
+      return { name: slot.name, range: slot.range, h: slot.h, dayGZ: info.dayGZ, timeGZ: info.timeGZ };
+    });
+  }
+
+  // 時刻落在第幾段時辰（對應 CAL_HOURS 的位置）
+  function calendarHourIndex(hour) {
+    if (hour === 0) return 0;
+    if (hour === 23) return 12;
+    return Math.floor((hour + 1) / 2);
+  }
+
+  // 萬年曆畫面狀態：selected 是查詢的時刻；viewYear／viewMonth 是月曆目前顯示的月份
+  var calState = { selected: null, viewYear: 0, viewMonth: 0 };
+
+  function openCalendar() {
+    if (!hasLunar) {
+      document.getElementById("calError").textContent = "找不到曆法函式庫 lib/lunar.js，無法查詢萬年曆。";
+      showDialog("dlgCalendar");
+      return;
+    }
+    calendarSelect(new Date(), true);
+    showDialog("dlgCalendar");
+  }
+
+  function calendarNow() {
+    if (hasLunar) calendarSelect(new Date(), true);
+  }
+
+  // 依日期與時間欄位查詢；欄位不合法時保留上一次的結果並說明原因
+  function calendarFromInputs() {
+    if (!hasLunar) return;
+    var parsed = parseCalendarInput(document.getElementById("calDate").value, document.getElementById("calTime").value);
+    if (parsed.error) { document.getElementById("calError").textContent = parsed.error; return; }
+    calendarSelect(parsed.date, true);
+  }
+
+  // 點月曆的某一天：保留目前查詢的時分，只換日期
+  function calendarPickDay(ymd) {
+    var sel = calState.selected || new Date();
+    var parsed = parseCalendarInput(ymd, padZero(sel.getHours()) + ":" + padZero(sel.getMinutes()));
+    if (!parsed.error) calendarSelect(parsed.date, false);
+  }
+
+  function calendarShiftMonth(step) {
+    var y = calState.viewYear, m = calState.viewMonth + step;
+    if (m < 1) { m = 12; y--; }
+    if (m > 12) { m = 1; y++; }
+    if (y < CAL_MIN_YEAR || y > CAL_MAX_YEAR) {
+      document.getElementById("calError").textContent = "可查詢 " + CAL_MIN_YEAR + "–" + CAL_MAX_YEAR + " 年。";
+      return;
+    }
+    calState.viewYear = y;
+    calState.viewMonth = m;
+    document.getElementById("calError").textContent = "";
+    renderCalendarMonth();
+  }
+
+  function calendarSelect(date, moveView) {
+    calState.selected = date;
+    if (moveView || date.getFullYear() !== calState.viewYear || date.getMonth() + 1 !== calState.viewMonth) {
+      calState.viewYear = date.getFullYear();
+      calState.viewMonth = date.getMonth() + 1;
+    }
+    document.getElementById("calDate").value = date.getFullYear() + "-" + padZero(date.getMonth() + 1) + "-" + padZero(date.getDate());
+    document.getElementById("calTime").value = padZero(date.getHours()) + ":" + padZero(date.getMinutes());
+    document.getElementById("calError").textContent = "";
+    renderCalendar();
+  }
+
+  function renderCalendar() {
+    var c = calendarInfo(calState.selected), p = c.pillars;
+    var pillar = function(label, gz) {
+      return '<div class="cal-pillar"><small>' + label + '</small><strong>' + escapeHtml(gz) + '</strong></div>';
+    };
+    var zi = c.ziMode === "23" ? "23:00 換日" : "00:00 換日";
+    var facts = [
+      "<b>國曆</b> " + escapeHtml(c.solarText) + "（" + c.weekText + "）",
+      "<b>農曆</b> " + escapeHtml(c.lunarText) + "（生肖" + escapeHtml(c.zodiac) + "）",
+      "<b>四柱</b> " + escapeHtml(p.year + "年 " + p.month + "月 " + p.day + "日 " + p.time + "時"),
+      "<b>節令</b> " + escapeHtml(c.jieName) + "（" + escapeHtml(c.jieText) + " 交節）；下一個節氣 " +
+        escapeHtml(c.nextName) + "（" + escapeHtml(c.nextText) + "）",
+      "<b>旬空</b> " + escapeHtml(c.xunKong) + "（依日柱）"
+    ];
+    if (c.termToday) facts.push("<b>今日節氣</b> " + escapeHtml(c.termToday));
+    var note = "日柱依設定：" + zi + "。";
+    if (c.lateZiNextDay) note += "這是晚子時，依設定日柱已算次日。";
+    document.getElementById("calResult").innerHTML =
+      '<div class="cal-pillars">' + pillar("年柱", p.year) + pillar("月柱", p.month) + pillar("日柱", p.day) + pillar("時柱", p.time) + "</div>" +
+      '<ul class="cal-facts">' + facts.map(function(f) { return "<li>" + f + "</li>"; }).join("") + "</ul>" +
+      '<div class="setting-note">' + escapeHtml(note) + "</div>";
+
+    var d = calState.selected, at = calendarHourIndex(d.getHours());
+    document.getElementById("calHoursTitle").textContent = "當日十二時辰（" + (d.getMonth() + 1) + "/" + d.getDate() + "）";
+    var rows = calendarHours(d.getFullYear(), d.getMonth() + 1, d.getDate()).map(function(r, i) {
+      return "<tr" + (i === at ? ' class="is-sel"' : "") + "><td>" + r.name + "時</td><td>" + r.range +
+        "</td><td>" + escapeHtml(r.dayGZ) + "日</td><td>" + escapeHtml(r.timeGZ) + "時</td></tr>";
+    }).join("");
+    document.getElementById("calHours").innerHTML = '<table class="cal-hours"><thead><tr><th scope="col">時辰</th>' +
+      '<th scope="col">時間</th><th scope="col">日柱</th><th scope="col">時柱</th></tr></thead><tbody>' + rows + "</tbody></table>";
+    renderCalendarMonth();
+  }
+
+  function renderCalendarMonth() {
+    var mon = calendarMonth(calState.viewYear, calState.viewMonth);
+    var sel = calState.selected, now = new Date();
+    var selYmd = sel ? sel.getFullYear() + "-" + padZero(sel.getMonth() + 1) + "-" + padZero(sel.getDate()) : "";
+    var todayYmd = now.getFullYear() + "-" + padZero(now.getMonth() + 1) + "-" + padZero(now.getDate());
+    document.getElementById("calMonthTitle").textContent = mon.year + " 年 " + mon.month + " 月";
+    var html = WEEK_NAMES.map(function(w) { return '<div class="cal-wd" aria-hidden="true">' + w + "</div>"; }).join("");
+    for (var i = 0; i < mon.lead; i++) html += '<div aria-hidden="true"></div>';
+    mon.cells.forEach(function(cell) {
+      var cls = "cal-day" + (cell.ymd === selYmd ? " is-sel" : "") + (cell.ymd === todayYmd ? " is-today" : "");
+      var label = mon.month + "月" + cell.day + "日，農曆" + cell.lunarText + "，" + cell.dayGZ + "日" + (cell.isTerm ? "，" + cell.sub : "");
+      html += '<button type="button" class="' + cls + '" onclick="calendarPickDay(\'' + cell.ymd + '\')" aria-label="' +
+        escapeHtml(label) + '" aria-pressed="' + (cell.ymd === selYmd ? "true" : "false") + '">' +
+        '<span class="cal-n">' + cell.day + '</span><span class="cal-gz">' + escapeHtml(cell.dayGZ) + "</span>" +
+        '<span class="cal-sub' + (cell.isTerm ? " cal-term" : "") + '">' + escapeHtml(cell.sub) + "</span></button>";
+    });
+    document.getElementById("calGrid").innerHTML = html;
   }
 
   // 書本卦例沒有國曆日期；分析、教學、解卦與紀錄都以此判斷，不能拿今天去換算
@@ -8895,7 +9239,7 @@
       }
     }
     syncAnnualBar();
-    var dlg = { "#history": "dlgHistory", "#rules": "dlgRules", "#settings": "dlgSettings", "#book": "dlgBook" }[location.hash];
+    var dlg = { "#history": "dlgHistory", "#rules": "dlgRules", "#settings": "dlgSettings", "#book": "dlgBook", "#calendar": "dlgCalendar" }[location.hash];
     if (dlg) openDialog(dlg);
     if (m || dlg || an) history.replaceState(null, "", location.pathname + annualQuery());
   })();
