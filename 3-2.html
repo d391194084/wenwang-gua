@@ -206,6 +206,32 @@
       background: #e8dec8;
     }
 
+    /* 自占／代占：預設自占；代占時下方出現「替誰問」 */
+    #askMode, #proxyWho {
+      flex-shrink: 0;
+      font-size: var(--fs);
+      padding: 3px 2px;
+      border: 1.5px solid var(--frame);
+      border-radius: 5px;
+      background: #fcf9f2;
+      color: var(--ink);
+      font-weight: bold;
+    }
+
+    #askMode.is-proxy { background: #f3dcc8; color: var(--red); }
+    #askMode:disabled, #proxyWho:disabled { background: #e8dec8; color: var(--muted); }
+
+    .proxy-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 8px;
+      margin-top: 4px;
+      font-weight: bold;
+    }
+
+    .proxy-row .proxy-note { font-weight: normal; font-size: 0.85em; color: var(--muted); }
+
     #yongShen {
       flex-shrink: 0;
       max-width: 8.5em;
@@ -1123,8 +1149,11 @@
     <div class="main">
       <section class="cast-panel">
         <div class="question-row">
-          <span>所問：</span>
-          <input type="text" id="question" maxlength="80" placeholder="一事一問，具體寫下要問的事">
+          <select id="askMode" autocomplete="off" aria-label="自占或代占" title="自占：問自己的事；代占：替別人問">
+            <option value="self">自占</option>
+            <option value="proxy">代占</option>
+          </select>
+          <input type="text" id="question" maxlength="80" aria-label="所問" placeholder="一事一問，具體寫下要問的事">
           <select id="yongShen" title="用神（可隨時更改）">
             <option value="">用神未選</option>
             <option value="世">自身・世爻</option>
@@ -1135,6 +1164,20 @@
             <option value="妻財">妻財</option>
             <option value="官鬼">官鬼</option>
           </select>
+        </div>
+        <div class="proxy-row hidden" id="proxyRow">
+          <label for="proxyWho">替誰問</label>
+          <select id="proxyWho" autocomplete="off">
+            <option value="">依所問判斷</option>
+            <option value="elder">父母・長輩・師長</option>
+            <option value="sibling">兄弟姊妹</option>
+            <option value="friend">朋友・同學・同事</option>
+            <option value="child">子女・晚輩・學生</option>
+            <option value="husband">丈夫・男友</option>
+            <option value="wife">妻子・女友</option>
+            <option value="other">其他人</option>
+          </select>
+          <span class="proxy-note">世爻仍代表問卦的你</span>
         </div>
 
         <div class="annual-bar hidden" id="annualBar" role="group" aria-labelledby="annualBarTitle">
@@ -1267,6 +1310,20 @@
         <div class="book-field"><label for="bookDay">日辰（干支）</label><select id="bookDay"></select></div>
       </div>
       <div class="book-field"><label for="bookQuestion">所問（選填）</label><input type="text" id="bookQuestion" maxlength="80" placeholder="書上這個卦例問的事"></div>
+      <div class="book-field">
+        <label for="bookAsk">自占或代占</label>
+        <select id="bookAsk" autocomplete="off">
+          <option value="self">自占（問自己的事）</option>
+          <option value="proxy:">代占（替誰問依所問判斷）</option>
+          <option value="proxy:elder">代占：父母・長輩・師長</option>
+          <option value="proxy:sibling">代占：兄弟姊妹</option>
+          <option value="proxy:friend">代占：朋友・同學・同事</option>
+          <option value="proxy:child">代占：子女・晚輩・學生</option>
+          <option value="proxy:husband">代占：丈夫・男友</option>
+          <option value="proxy:wife">代占：妻子・女友</option>
+          <option value="proxy:other">代占：其他人</option>
+        </select>
+      </div>
       <div class="book-field">
         <label for="bookYong">用神</label>
         <select id="bookYong">
@@ -1840,6 +1897,7 @@
     stopClock();
     refreshTime();
     document.getElementById("question").disabled = true;
+    syncAskUi();   // 自占／代占與所問一起鎖定
   }
 
   /* ---------- 擲幣 ---------- */
@@ -2916,7 +2974,7 @@
   // 依所問文字與用神判斷事類，用來調整沖合、進退等象義
   // 一次問了兩件以上不同的事：不照最後一句套用某一事類的專門斷法，只依所選用神做概略分析。
   function multiAskTopics() {
-    var q = effectiveQuestion(document.getElementById("question").value).replace(/^\s*[\[［【][^\]］】]{1,6}[\]］】]\s*/, "");
+    var q = effectiveQuestion(analysisQuestion()).replace(/^\s*[\[［【][^\]］】]{1,6}[\]］】]\s*/, "");
     var asked = questionAsked(q);
     return asked.length > 1 ? asked : [];
   }
@@ -2927,7 +2985,7 @@
 
   function questionCategory(sel) {
     if (multiAskTopics().length) return "";
-    var q = effectiveQuestion(document.getElementById("question").value).replace(/以(?:父母|兄弟|子孫|妻財|官鬼)為用/g, "").replace(/^[，,\s]+/, "");
+    var q = effectiveQuestion(analysisQuestion()).replace(/以(?:父母|兄弟|子孫|妻財|官鬼)為用/g, "").replace(/^[，,\s]+/, "");
     var namedItem = lostQuestion(q) && !helpConsentAsk(q) && YONG_ITEMS.some(function(it) { return it.re.test(q); });
     if (namedItem) return "尋";
     var intent = questionIntent(q);
@@ -3926,7 +3984,7 @@
     }
 
     // ---------- 靜卦斷法（第 40–44 集）：只用於自占 ----------
-    var selfAsk = (!personRule(q) || dealClosingQuestion(q)) && sel !== "應" && sel !== "世";
+    var selfAsk = (!personRule(q) || dealClosingQuestion(q)) && sel !== "應" && sel !== "世" && !askState().proxy;   // 選了代占就不用自占的靜卦斷法
     var askPregnant = cat === "胎" && pregnancyAsk(q);
     var lostQ = isLostItem(q);
     if (c.activeCount === 0 && selfAsk && onGua && !askPregnant) {
@@ -4050,7 +4108,7 @@
 
     // ---------- 事業、考試共通：世爻門檻、兩動相擊、客觀取用（第 58–68 集） ----------
     if (cat === "名" || cat === "考") {
-      if (!yongIsShi && !c.quit && !personRule(q)) {
+      if (!yongIsShi && !c.quit && !personRule(q) && !askState().proxy) {
         var shiFail = shi.useless || broken(shi) || (shi.score < 0 && shi.sheng === 0);
         if (shiFail && cat === "考") { r.against.push("世爻不及格（空破墓絕，或衰而無日月、動爻生扶）：考試以世爻為門檻，用神再好也難過"); cap(-1.6); }
         else if (shiFail) { r.against.push("世爻衰而無生扶：自己條件不足，最多只到「平」"); cap(0.9); }
@@ -4377,9 +4435,9 @@
     return !!(q || "").replace(/^\s*[\[［【][^\]］】]{1,6}[\]］】]\s*/, "").trim();
   }
   function pendingYongRule() {
-    var q = document.getElementById("question").value.trim();
+    var q = analysisQuestion().trim();
     if (!q || document.getElementById("yongShen").value) return null;
-    var rule = inferYong(q, getRadio("gender"));
+    var rule = proxyYongRule(inferYong(q, getRadio("gender")));
     if (rule && rule.requiresConfirmation) return rule;
     if (rule && rule.value || !hasQuestionContent(q)) return null;
     return { value: "", why: NO_AUTO_YONG_WHY, requiresConfirmation: true };
@@ -4398,10 +4456,10 @@
     var roles = computeRoles(gua);
     var cat = questionCategory(roles ? roles.sel : "");
     // 疫苗接種安排、副作用、藥物效果：問醫藥本身，不當成患者病況；天氣主問沒有專門的晴雨判斷
-    var medKind = medicalMatter(effectiveQuestion(document.getElementById("question").value));
-    var healthRisk = futureHealthAsk(effectiveQuestion(document.getElementById("question").value));   // 尚未發生的健康風險，不當成已有病情
-    var weather = weatherAsk(effectiveQuestion(document.getElementById("question").value));
-    var care = careAsk(effectiveQuestion(document.getElementById("question").value));
+    var medKind = medicalMatter(effectiveQuestion(analysisQuestion()));
+    var healthRisk = futureHealthAsk(effectiveQuestion(analysisQuestion()));   // 尚未發生的健康風險，不當成已有病情
+    var weather = weatherAsk(effectiveQuestion(analysisQuestion()));
+    var care = careAsk(effectiveQuestion(analysisQuestion()));
     var catName = cat === "病" && medKind ? (medKind === "after" ? "吃藥後出行" : "醫藥") : CAT_NAMES[cat];
     var spirits = getSixSpirits();
     var mz = timeInfo.monthZhi, dz = timeInfo.dayZhi;
@@ -4460,7 +4518,7 @@
       return uniq(why);
     }
     // 疾病自占、官鬼持世：子孫剋世是醫藥剋去病，不當忌神（第 41、84 集）
-    var illness = cat === "病" && !medKind && !healthRisk && !!roles && roles.sel === "世" && !!focus && !focusIsFu && A.lines[gua.shi].rel === "官鬼";
+    var illness = cat === "病" && !medKind && !healthRisk && !askState().proxy && !!roles && roles.sel === "世" && !!focus && !focusIsFu && A.lines[gua.shi].rel === "官鬼";
     // 反看時，實際剋到官鬼（世）的子孫是醫藥，不當阻力
     var medicine = illness ? jiActive.filter(function(j) { return focus.actKeIdx.indexOf(j.idx) >= 0; }).map(function(j) { return j.idx; }) : [];
     // 實際剋到、生到用神的忌神、原神（依作用方向）
@@ -4584,7 +4642,7 @@
     mark("roles");
 
     // 各類占事的專門斷法、靜卦斷法
-    var qText = effectiveQuestion(document.getElementById("question").value);
+    var qText = effectiveQuestion(analysisQuestion());
     // 世應的人際說法（談得來、好感、遷就）只用在問題確有對象的人事題；
     // 遺失物、出行、換匯、考試等沒有指明對方的題目，只說外在條件，不編造對方的心理或相處。
     // 句中出現人物不夠：失主、同行者、消息來源只是背景。要主問本身在問對方的意願、幫忙、態度或雙方互動才算。
@@ -5323,7 +5381,7 @@
       "平（需努力，有機會）": "成敗看你自己的努力：你自身的狀態不錯，用心準備就有機會。"
     }[verdict];
     // 病與尋物不是「去做」的事，結論改用病情、找回的說法
-    var q = document.getElementById("question").value;
+    var q = analysisQuestion();
     // 問藥、疫苗、治療有沒有效：只說卦象對效果的傾向，不推定問的人已生病，也不憑卦象叫人繼續、停藥或換療法。
     var advKind = isVaccineOrTreatmentEffect(q) ? "effect" : medKind;
     var isMedicalEffect = !!advKind && !illness && (cat === "病" || !!roles && roles.sel === "子孫");
@@ -5654,6 +5712,8 @@
     sections.decision = cr.decide || (quitJob && focus ? { kind: "quit", texts: [] } : illness ? { kind: "illness", texts: [] } : null);
     var multiNote = multiAskNote();
     if (multiNote) sections.unshift({ title: "一次問多件事", items: [{ text: multiNote, tone: "note" }] });
+    var proxyText = proxyExplain(roles ? roles.sel : document.getElementById("yongShen").value);
+    if (proxyText) sections.unshift({ title: "代占", items: [{ text: proxyText, tone: "note" }] });
     if (book) sections.unshift({ title: "卦例來源", items: [{ text: "這是依書本卦例輸入排的盤：月建" + timeInfo.monthZhi + "、日辰" + timeInfo.dayGZ + "（旬空" + timeInfo.xunKong + "）。未提供國曆年月日、年柱、時柱與節令，所以不換算實際日期，應期只列地支日。", tone: "note" }] });
     // 時間與判斷依據的結構化資料比照 sections.decision 掛在 sections 上，供解卦使用；回傳物件的形狀維持不變
     sections.timing = timingModel;
@@ -5909,10 +5969,11 @@
 
     // 2. 取用神
     var apply2 = [];
-    var q = document.getElementById("question").value.trim();
+    var q = analysisQuestion().trim(), qShown = document.getElementById("question").value.trim();   // 判斷用 q（代占補上當事人），引用給你看的是原句
     var limit2 = questionLimitNote(cat, q);
+    if (askState().proxy) apply2.push(proxyExplain(roles ? roles.sel : document.getElementById("yongShen").value));
     if (limit2) apply2.push(limit2);
-    else if (cat) apply2.push("所問「" + q + "」屬於" + CAT_NAMES[cat] + "，一般" + CAT_YONG[cat] + "。");
+    else if (cat) apply2.push("所問「" + qShown + "」屬於" + CAT_NAMES[cat] + "，一般" + CAT_YONG[cat] + "。");
     if (roles) {
       var yongEl = lineYongIdx(gua, roles.sel) >= 0 ? gua.lines[lineYongIdx(gua, roles.sel)].element : elementOfRelative(pEl, roles.sel);
       apply2.push("你選的用神是「" + roles.names["用"] + "」，代表：" + (REL_MEANING[roles.sel] || "") + "。");
@@ -6208,7 +6269,7 @@
   function teachingGuide(gua) {
     if (pendingYongRule()) return null;
     var A = assessGua(gua), roles = computeRoles(gua), full = buildDetailedAnalysis(gua), steps = teachingSteps(gua);
-    var q = document.getElementById("question").value.trim(), book = isBookMode();
+    var q = analysisQuestion().trim(), qShown = document.getElementById("question").value.trim(), book = isBookMode();
     var cat = questionCategory(roles ? roles.sel : "");
     var mz = timeInfo.monthZhi, dz = timeInfo.dayZhi;
     var dec = full.sections.decision || null;
@@ -6282,7 +6343,7 @@
     else if (questionLimitNote(cat, q)) notes.push(questionLimitNote(cat, q));
     if (dec && GUIDE_DECISION_SHORT[dec.kind]) notes.push(GUIDE_DECISION_SHORT[dec.kind]);
     var top = '<div class="guide-top guide-text">' +
-      (q ? '<p class="guide-q">你問的是「' + esc(q) + '」</p>' : P("這次沒有填寫所問。", "guide-q")) +
+      (q ? '<p class="guide-q">你問的是「' + esc(qShown) + '」</p>' : P("這次沒有填寫所問。", "guide-q")) +
       '<div class="ana-verdict ana-' + (full.tone || "mid") + '">整體傾向：' + esc(full.verdict) + '</div>' +
       P(yongMark) +
       (notes.length ? P("本例提醒", "guide-sub") + UL(notes, "guide-notes") : "") +
@@ -6326,7 +6387,7 @@
     var gl1 = ["用神：代表你所問這件事的那一爻。", "世爻：代表你自己。", "應爻：代表對方或你要面對的環境。"];
     if (fly) gl1.push("伏神與飛神：用神不上卦時，到本宮首卦找同類六親，它藏在某一爻下面，那一爻叫飛神；看的是藏著的伏神。");
     more1.push(UL(gl1));
-    if (cat && !questionLimitNote(cat, q) && !multiAskNote()) more1.push(P("這類題目一般怎麼取用神：所問「" + q + "」屬於" + CAT_NAMES[cat] + "，一般" + CAT_YONG[cat] + "。", "guide-sub"));
+    if (cat && !questionLimitNote(cat, q) && !multiAskNote()) more1.push(P("這類題目一般怎麼取用神：所問「" + qShown + "」屬於" + CAT_NAMES[cat] + "，一般" + CAT_YONG[cat] + "。", "guide-sub"));
     if (roles && roles.yongLines.length > 1) more1.push(P("用神出現兩次以上時，程式依序看：有動取動、有異取異（臨月建或日辰、空破墓等）、其次持世或持應、最後取離世爻近的。", "guide-sub"));
     var NUM = ["一", "二", "三", "四", "五", "六"];
     var focusRel = fly ? gua.lines[fly.idx].fu.relative : focus.rel;
@@ -6543,7 +6604,7 @@
     var jieBook = isBookMode(), dateWord = jieBook ? "時間" : "日期";
     var timeNote = pick(/^時間上：/);
     var tm = r.sections.timing || { groups: [], runs: [], kind: "" }, basis = r.sections.basis || { keys: [] };
-    var qText = document.getElementById("question").value.trim();
+    var qText = analysisQuestion().trim(), qShown = document.getElementById("question").value.trim();
     var shortName = function(name) { return name.charAt(1) === "為" ? name.charAt(0) : name.slice(2); };   // 澤火革 → 革、乾為天 → 乾
     var yaoLines = moving.map(function(k) {
       var src = (ZHOUYI[gua.mainName] && ZHOUYI[gua.mainName].yao[k]) || "";
@@ -6609,9 +6670,10 @@
 
     html += '<section class="teach-step jie-say"><h3>解卦</h3>';
     // 1. 先回答所問；應期卦只答時間，不另判成敗
-    html += para([qText ? "你問的是「" + qText + "」。" : "你沒有寫要問什麼，我就先幫你看整體的運勢。",
+    html += para([qText ? "你問的是「" + qShown + "」。" : "你沒有寫要問什麼，我就先幫你看整體的運勢。",
       isTiming ? "這一題只看時間、不論成敗，所以這一卦是" : jieWeather || jieCare ? "我先直接回答你：照通用的吉凶推算，這一卦的判詞是" : "我先直接回答你：照這一卦推算，" + (qText ? "整體傾向是" : "整體運勢的傾向是"),
       { b: r.verdict }, "。", advice]);
+    if (askState().proxy) html += para([proxyExplain(document.getElementById("yongShen").value)]);
     html += para([multiAskNote()]);
 
     if (isTiming) {
@@ -6965,7 +7027,7 @@
 
     var q = document.getElementById("question").value.trim();
     var qLine = document.getElementById("questionLine");
-    qLine.textContent = q ? ("所問：" + q + (yongAutoNote ? "｜" + yongAutoNote : "")) : "";
+    qLine.textContent = q ? ((askState().proxy ? "【代占】" : "") + "所問：" + q + (yongAutoNote ? "｜" + yongAutoNote : "")) : "";
     qLine.classList.toggle("hidden", !q);
 
     for (var i = 5; i >= 0; i--) {
@@ -7344,17 +7406,120 @@
     return null;
   }
 
+  /* ---------- 自占／代占 ----------
+     自占（預設）：完全沿用依所問文字的判斷。代占：世爻仍是問卦的你；選了「替誰問」而所問沒寫人物時，
+     分析用的所問前面補上當事人（例如「手術會順利嗎」→「長輩手術會順利嗎」），與直接在所問寫出那個人的判斷相同。
+     靜卦專門斷法、自占疾病官鬼持世的反看、事業考試的世爻門檻只用於自占（第 40、42、84 集）。 */
+  var PROXY_WHO = {
+    elder: { label: "父母・長輩・師長", word: "長輩", six: "父母" },
+    sibling: { label: "兄弟姊妹", word: "兄弟姊妹", six: "兄弟" },
+    friend: { label: "朋友・同學・同事", word: "朋友", six: "兄弟" },
+    child: { label: "子女・晚輩・學生", word: "孩子", six: "子孫" },
+    husband: { label: "丈夫・男友", word: "丈夫", six: "官鬼" },
+    wife: { label: "妻子・女友", word: "妻子", six: "妻財" },
+    other: { label: "其他人", word: "這個人", six: "應" }
+  };
+  var SIX_TEXT = { "世": "世爻", "應": "應爻", "父母": "父母爻", "兄弟": "兄弟爻", "子孫": "子孫爻", "妻財": "妻財爻", "官鬼": "官鬼爻" };
+
+  function askState() {
+    var mode = document.getElementById("askMode"), who = document.getElementById("proxyWho");
+    var proxy = !!mode && mode.value === "proxy";
+    return { proxy: proxy, who: proxy && who && PROXY_WHO[who.value] ? who.value : "" };
+  }
+
+  // 「代占（當事人：父母・長輩・師長）」；自占回傳空字串
+  function proxyLabel(st) {
+    st = st || askState();
+    if (!st.proxy) return "";
+    return st.who ? "代占（替" + PROXY_WHO[st.who].label + "問）" : "代占（當事人依所問判斷）";
+  }
+
+  // 分析與解卦共用的代占說明；sel 是目前的用神。自占回傳空字串
+  function proxyExplain(sel) {
+    var st = askState();
+    if (!st.proxy) return "";
+    var raw = document.getElementById("question").value.trim();
+    var named = !!st.who && !!raw && proxyQuestion(raw, st) === raw && (!!personRule(raw) || YONG_OTHERS.re.test(raw));
+    var parts = ["這次是" + proxyLabel(st) + "：世爻是問卦的你，不是當事人"];
+    if (sel === "世") parts.push("你選的用神是世爻，代表你自己，不代表當事人");
+    else if (SIX_TEXT[sel]) parts.push("用神取" + SIX_TEXT[sel] + "，代表當事人或所問的事");
+    if (named) parts.push("所問已寫出人物，以所問為準");
+    parts.push("靜卦的專門斷法、自占疾病（官鬼持世）的反看、事業與考試的世爻門檻只用在自占，這次不套用");
+    return parts.join("；") + "。";
+  }
+
+  // 分析用的所問：代占且所問沒寫人物時，補上當事人；顯示給使用者看的仍是原句
+  function proxyQuestion(raw, st) {
+    st = st || askState();
+    var text = String(raw || "");
+    if (!st.proxy || !st.who) return text;
+    var tag = /^\s*[\[［【][^\]］】]{1,6}[\]］】]\s*/.exec(text), head = tag ? tag[0] : "";
+    var body = text.slice(head.length).trim();
+    if (!body || personRule(body) || YONG_OTHERS.re.test(body)) return text;   // 所問已寫出人物：以所問為準
+    body = body.replace(/^(?:請問|我想問(?:一下)?|我想知道|想問(?:一下)?|想知道|我要問|問一下)[，,：:\s]*/, "");
+    var word = PROXY_WHO[st.who].word;
+    if (/^(?:他|她)(?!們|人)/.test(body)) return head + body.replace(/^(?:他|她)的?/, word);   // 「她的病」的她就是當事人
+    if (!body || /^(?:我|自己|本人)/.test(body)) return text;   // 明寫「我」：主角是自己，不替換
+    return head + word + body;
+  }
+
+  function analysisQuestion() {
+    return proxyQuestion(document.getElementById("question").value);
+  }
+
+  // 代占時修正自動用神：世爻是問卦的你，不能代表當事人；問卦者性別的感情取法只適用自己的感情
+  function proxyYongRule(rule, st) {
+    st = st || askState();
+    if (!st.proxy || !rule || !rule.value) return rule;
+    var who = st.who ? PROXY_WHO[st.who] : null;
+    if (/^感情，[男女]占取/.test(rule.why || "")) {
+      return who ? { value: who.six, why: "代占" + who.label + "的感情：以" + SIX_TEXT[who.six] + "代表當事人，問卦者性別的取法不適用" } :
+        { value: "", requiresConfirmation: true, why: "代占他人的感情：問卦者性別的取法不適用，請在「替誰問」選擇當事人" };
+    }
+    if (rule.value === "世") {
+      return who ? { value: who.six, why: "代占" + who.label + "：世爻是問卦的你，改以" + SIX_TEXT[who.six] + "代表當事人" } :
+        { value: "", requiresConfirmation: true, why: "代占時世爻是問卦的你，不代表當事人；請在「替誰問」選擇是替誰問，或在所問寫出是誰（例如：媽媽的手術會順利嗎）" };
+    }
+    return rule;
+  }
+
+  // 自占時，所問的主角明顯是別人（用神取的就是那個人的六親）：提示可改選代占
+  function selfProxyHint(rule) {
+    if (askState().proxy || !rule || !rule.value || rule.value === "世" || rule.value === "應") return "";
+    var who = personRule(effectiveQuestion(document.getElementById("question").value.trim()), true);
+    return who && who.rule && who.rule.value === rule.value ? "；若是替" + who.text + "問，可把「自占」改成「代占」" : "";
+  }
+
+  // 依目前選項顯示或隱藏「替誰問」，起卦後與所問一起鎖定
+  function syncAskUi() {
+    var mode = document.getElementById("askMode"), who = document.getElementById("proxyWho");
+    if (!mode || !who) return;
+    var proxy = mode.value === "proxy", locked = document.getElementById("question").disabled;
+    document.getElementById("proxyRow").classList.toggle("hidden", !proxy);
+    mode.classList.toggle("is-proxy", proxy);
+    mode.disabled = locked;
+    who.disabled = locked;
+  }
+
+  function setAskState(proxy, who) {
+    document.getElementById("askMode").value = proxy ? "proxy" : "self";
+    document.getElementById("proxyWho").value = proxy && PROXY_WHO[who] ? who : "";
+    syncAskUi();
+  }
+
   var yongManual = false;   // 使用者自己選過用神
   var yongAutoNote = "";    // 顯示在所問下方的自動判斷說明
 
   function autoPickYong(resolvePending) {
     var sel = document.getElementById("yongShen");
     if (yongManual || yaos.length >= 6 && !(resolvePending && !sel.value)) return;
-    var rule = inferYong(document.getElementById("question").value.trim(), getRadio("gender"));
-    if (annualState) rule = annualAutoRule(document.getElementById("question").value.trim(), rule);   // 流年：預設本人世爻，提到他人時先確認
+    var aq = analysisQuestion().trim();   // 自占就是原句；代占選了當事人時補上當事人
+    var rule = inferYong(aq, getRadio("gender"));
+    if (annualState) rule = annualAutoRule(aq, rule);   // 流年：預設本人世爻，提到他人時先確認
+    rule = proxyYongRule(rule);
     if (rule && rule.value) {
       sel.value = rule.value;
-      yongAutoNote = "用神自動取" + sel.options[sel.selectedIndex].text + "（" + rule.why + "，可自行更改）";
+      yongAutoNote = "用神自動取" + sel.options[sel.selectedIndex].text + "（" + rule.why + "，可自行更改" + selfProxyHint(rule) + "）";
     } else {
       sel.value = "";   // 手動優先已在入口擋下；重新自動判讀無答案時，不殘留上一題用神。
       yongAutoNote = rule ? rule.why : hasQuestionContent(document.getElementById("question").value) ? NO_AUTO_YONG_WHY + "，請在「所問」旁選擇用神" : "";
@@ -7457,6 +7622,7 @@
     lastSavedId = null;
     if (isBookMode()) { bookCase = null; timeInfo = null; }
     document.getElementById("question").disabled = false;
+    setAskState(false, "");   // 每次重新卜卦回到預設的自占
     document.getElementById("yongShen").value = "";
     yongManual = false;
     yongAutoNote = "";
@@ -7679,6 +7845,8 @@
     document.getElementById("bookDay").value = existing ? existing.dayGZ : "";
     document.getElementById("bookQuestion").value = existing ? document.getElementById("question").value : "";
     document.getElementById("bookYong").value = existing && yongManual ? yongEl.value : "";
+    var ask = askState();
+    document.getElementById("bookAsk").value = existing && ask.proxy ? "proxy:" + ask.who : "self";
     document.getElementById("bookError").textContent = "";
     var annualNote = document.getElementById("bookAnnualNote");
     annualNote.textContent = annualState ? "目前是流年模式（" + annualState.period.label + "）：套用後會用這個年度做流年分析；書本卦例沒有國曆占時，不會用目標年補造年柱或起卦日期。" : "";
@@ -7691,10 +7859,12 @@
     var errBox = document.getElementById("bookError");
     var question = document.getElementById("bookQuestion").value.trim().slice(0, 80);
     var yong = document.getElementById("bookYong").value;
+    var askMatch = /^(self|proxy):?([a-z]*)$/.exec(document.getElementById("bookAsk").value || "self");
     var prep;
     try {
       if (isAnimating) throw new Error("正在搖卦，請等動畫結束再套用書本卦例。");
       if (BOOK_YONG_VALUES.indexOf(yong) < 0) throw new Error("用神的選項不正確，請重新選擇。");
+      if (!askMatch || (askMatch[2] && !PROXY_WHO[askMatch[2]])) throw new Error("自占或代占的選項不正確，請重新選擇。");
       prep = prepareBookLines({
         lines: bookLinesFromForm(),
         monthZhi: document.getElementById("bookMonth").value,
@@ -7717,6 +7887,7 @@
     var questionEl = document.getElementById("question"), yongEl = document.getElementById("yongShen");
     questionEl.value = question;
     questionEl.disabled = true;
+    setAskState(askMatch[1] === "proxy", askMatch[2]);   // 書本卦例也可標明代占；套用後與所問一起鎖定
     yaos = [];
     yongAutoNote = "";
     if (yong) {
@@ -8024,10 +8195,10 @@
   // 流年主體：{ sel, kind: self（本人總運）／item（本人的年度專項）／other（代占或對方）, source, other, topic } 或 { pending, why }
   function annualSubject() {
     var selEl = document.getElementById("yongShen"), sel = selEl.value;
-    var q = document.getElementById("question").value.trim();
+    var q = analysisQuestion().trim();
     var other = annualOtherPerson(q), unknown = annualUnknownPerson(q), source = "";
     if (!sel) {
-      var rule = hasQuestionContent(q) ? annualAutoRule(q, inferYong(q, getRadio("gender"))) : null;
+      var rule = hasQuestionContent(q) ? proxyYongRule(annualAutoRule(q, inferYong(q, getRadio("gender")))) : null;
       if (rule && rule.requiresConfirmation) return { pending: true, why: rule.why };
       if (rule && rule.value && rule.value !== "世") return { pending: true, why: "所問可能是在問「" + rule.value + "」，但用神選單沒有選；請在用神選單確認流年的主體" };
       sel = "世"; source = "default"; other = "";
@@ -8534,7 +8705,7 @@
   // 流年年度模型：詳細分析、教學、解卦、複製與紀錄共用；不改畫面用神、時間或爻序
   function buildAnnualAnalysis(gua) {
     var period = annualState.period, book = isBookMode();
-    var q = document.getElementById("question").value.trim();
+    var q = analysisQuestion().trim(), qShown = document.getElementById("question").value.trim();   // 判斷用 q；引用與保存用原句
     var subj = annualSubject();
     if (subj.pending) return annualPendingResult(period, subj, book);
     var castMs = !book && castTime ? castTime.getTime() : null;
@@ -8720,7 +8891,7 @@
     // 白話（放最前面）：先回答，再說依據，最後提醒
     var plain = { title: "白話解讀", items: [], plain: "用一般說法整理這一卦對這段年度的看法；專有名詞見最後的「名詞白話」。" };
     var say = function(t, tn) { plain.items.push({ text: t, tone: tn || "" }); };
-    if (q) say("你問的是「" + q + "」。");
+    if (qShown) say("你問的是「" + qShown + "」。");
     say("這次看的是" + period.label + "，期間 " + period.rangeText + "；" + (book ? "書本卦例未提供國曆年月日與年柱，原局只用輸入的月建、日辰，不用目標年補造起卦年柱" : "起卦時間 " + timeInfo.solarText + " 另外記錄，原局的月建、日辰、旬空照起卦當下") + "。");
     var focusName = core.focus ? "（" + (core.isFu ? "伏神" + shortLine(core.focus) : core.focus.name) + "）" : "";
     say(subj.kind === "self" ? "主體是你自己，看世爻" + (core.focus ? core.focus.name : "") + "。" :
@@ -8757,7 +8928,7 @@
     if (gl.items.length) sections.push(gl);
 
     var model = {
-      mode: "annual", year: period.year, basis: period.basis, basisLabel: period.basisLabel, period: period, book: book, question: q,
+      mode: "annual", year: period.year, basis: period.basis, basisLabel: period.basisLabel, period: period, book: book, question: qShown,
       cast: book ? { book: true, monthZhi: timeInfo.monthZhi, dayGZ: timeInfo.dayGZ, xunKong: timeInfo.xunKong } :
         { book: false, solarText: timeInfo.solarText, yearGZ: timeInfo.yearGZ, monthZhi: timeInfo.monthZhi, dayGZ: timeInfo.dayGZ, xunKong: timeInfo.xunKong },
       subject: subject,
@@ -9030,6 +9201,7 @@
     var q = document.getElementById("question").value.trim();
     var out = [];
     out.push("所問：" + (q || "（未填寫）"));
+    if (askState().proxy) out.push("占者：" + proxyLabel());
     if (annualState) {
       // 流年：問事期間與起卦時間分開寫，期間不改原占時
       var ap = annualState.period, asub = annualSubject();
@@ -9093,6 +9265,8 @@
       title: gua.mainName + (gua.hasMoving ? "之" + gua.chgName : ""),
       text: text
     };
+    var ask = askState();
+    if (ask.proxy) record.ask = { mode: "proxy", who: ask.who };   // 只有代占才標記；自占紀錄維持原格式
     if (bookCase) record.bookCase = { mainName: bookCase.mainName, chgName: bookCase.chgName, monthZhi: bookCase.monthZhi, dayGZ: bookCase.dayGZ };
     if (annualState) record.annual = annualRecordInfo(gua);   // 只標記這一筆；既有一般紀錄不重標、不改寫
     arr.unshift(record);
@@ -9198,6 +9372,15 @@
     renderPan();
     syncAnnualBar();   // 流年設定列的「主體」跟著所問更新
   });
+  // 自占／代占改變：依新的身分重新自動取用神（手動選過的用神不變）
+  ["askMode", "proxyWho"].forEach(function(id) {
+    document.getElementById(id).addEventListener("change", function() {
+      syncAskUi();
+      autoPickYong();
+      renderPan();
+      syncAnnualBar();
+    });
+  });
   document.getElementById("yongShen").addEventListener("change", function() {
     // 自己選過用神後，就不再依所問自動更換
     yongManual = true;
@@ -9209,6 +9392,7 @@
   });
 
   loadSettings();
+  syncAskUi();
   applyCastMode();
   if (!hasLunar) {
     document.getElementById("libError").classList.remove("hidden");
